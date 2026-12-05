@@ -4558,6 +4558,7 @@ version = "0.0.1"
 dependencies = [
  "avif-parse",
  "blake3",
+ "block2 0.6.2",
  "image",
  "jpeg-decoder",
  "js-sys",

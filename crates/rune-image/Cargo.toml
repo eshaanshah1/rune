@@ -46,6 +46,7 @@ moxcms = { workspace = true }
 png = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2 = { workspace = true }
 objc2 = { workspace = true }
 objc2-foundation = { workspace = true, features = ["std", "NSGeometry", "NSObject", "NSString", "objc2-core-foundation"] }
 

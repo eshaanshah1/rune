@@ -219,6 +219,11 @@ pub(crate) enum Input {
         #[cfg_attr(target_arch = "wasm32", allow(dead_code))] u32,
     ),
     ThemedIcon(Box<freedesktop::ThemedIconRequest>),
+    /// `ImageCache::thumbnail`.
+    Thumbnail(
+        #[cfg_attr(target_arch = "wasm32", allow(dead_code))] std::path::PathBuf,
+        #[cfg_attr(target_arch = "wasm32", allow(dead_code))] crate::thumbnail::Thumb,
+    ),
     Svg(Arc<[u8]>, u32),
     #[cfg(not(target_arch = "wasm32"))]
     File(std::path::PathBuf, u32),
@@ -263,6 +268,8 @@ impl Input {
                 Some(app_icon::app_icon_decoded(&path, nominal_px, scale, raster_px))
             }
             Input::ThemedIcon(req) => Some(freedesktop::decode_themed_request(*req)),
+            #[cfg(not(target_arch = "wasm32"))]
+            Input::Thumbnail(path, size) => crate::thumbnail::thumbnail_decoded(&path, size, alive),
             #[cfg(not(target_arch = "wasm32"))]
             Input::File(path, px) => {
                 let bytes = match read_regular_file_checked(&path) {
@@ -310,7 +317,7 @@ impl Input {
                 Input::File(path, px).decode(alive)
             }
             #[cfg(target_arch = "wasm32")]
-            Input::Icon(..) => Some(Err(DecodeFailure::from(ImageError("filesystem images are unsupported on web".into())))),
+            Input::Icon(..) | Input::Thumbnail(..) => Some(Err(DecodeFailure::from(ImageError("filesystem images are unsupported on web".into())))),
             // Fetched asynchronously by `ImageCache::request`.
             #[cfg(target_arch = "wasm32")]
             Input::Url(url, _) | Input::UrlScaled(url, _, _) => {

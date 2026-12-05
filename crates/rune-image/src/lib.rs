@@ -45,6 +45,9 @@ mod slots;
 mod svg;
 #[cfg(test)]
 mod tests;
+mod thumbnail;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod thumbnail_tests;
 
 pub use animated::AnimationControl;
 pub use app_icon::app_icon_rgba;
