@@ -49,6 +49,8 @@ mod macos_overlay_drag_out;
 #[cfg(target_os = "macos")]
 mod macos_overlay_source;
 #[cfg(target_os = "macos")]
+mod macos_panel_frame;
+#[cfg(target_os = "macos")]
 mod macos_quit_request;
 #[cfg(target_os = "macos")]
 mod macos_window_corners;
@@ -121,6 +123,12 @@ fn main() {
             gui_only: true,
             skip_message: "macos_window_corners: skipped (set RUNE_GUI_TESTS=1 in a GUI session)",
             run: macos_window_corners::main,
+        },
+        Suite {
+            name: "macos_panel_frame",
+            gui_only: true,
+            skip_message: "macos_panel_frame: skipped (set RUNE_GUI_TESTS=1 in a GUI session)",
+            run: macos_panel_frame::main,
         },
         Suite {
             name: "accessibility_macos",

@@ -425,12 +425,15 @@ impl Panel {
         panel.setOpaque(false);
         panel.setIgnoresMouseEvents(options.input.resolved(interactive) != OverlayInput::All);
         panel.setAcceptsMouseMovedEvents(true);
+        // AppKit's default animation scales an NSPanel up from its centre over ~280 ms on
+        // order-in, in the window server only: AppKit's frame reads as placed throughout. A move
+        // meanwhile leaves the window server's copy off its frame, smaller and elsewhere, and
+        // with the displays asleep the zoom never finishes. A panel shows where it's put, at its
+        // size, at once; a prewarmed one reveals cached pixels (or runs its own fade).
+        panel.setAnimationBehavior(NSWindowAnimationBehavior::None);
         if options.prewarm {
             panel.setAlphaValue(0.0);
             panel.setIgnoresMouseEvents(true);
-            // AppKit's default animation scales and fades an NSPanel in over ~280 ms on
-            // order-in; a prewarmed panel reveals cached pixels at once (or runs its own fade).
-            panel.setAnimationBehavior(NSWindowAnimationBehavior::None);
         }
         // defer:NO creates the WindowServer identity while hidden. Never publish a sentinel
         // (-1/0) cast to CGWindowID as a successful native creation.
