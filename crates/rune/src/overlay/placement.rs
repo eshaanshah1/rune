@@ -219,7 +219,7 @@ pub(super) fn monitor_logical_area(
 }
 
 pub(crate) fn monitor_at(event_loop: &ActiveEventLoop, target: &DisplayTarget, sampled: Option<(i32, i32)>) -> Option<winit::monitor::MonitorHandle> {
-    let monitors: Vec<_> = event_loop.available_monitors().collect();
+    let monitors = crate::window::displays::or_primary(event_loop.available_monitors().collect(), event_loop.primary_monitor());
     let primary = event_loop.primary_monitor().and_then(|p| monitors.iter().position(|m| *m == p));
     #[cfg(x11)]
     let resolved = if let DisplayTarget::Native(crate::NativeDisplayId::X11Output(output)) = target {

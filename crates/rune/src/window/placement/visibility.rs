@@ -229,7 +229,7 @@ pub(in crate::window) fn event_loop_display_areas(
         .map(|m| sanitize_scale(m.scale_factor()));
     let macos = cfg!(target_os = "macos");
     let mut displays = Vec::new();
-    for monitor in event_loop.available_monitors() {
+    for monitor in crate::window::displays::or_primary(event_loop.available_monitors().collect(), event_loop.primary_monitor()) {
         let backing_scale = sanitize_scale(monitor.scale_factor());
         let pos = monitor.position();
         let size = monitor.size();

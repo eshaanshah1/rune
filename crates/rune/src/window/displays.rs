@@ -176,15 +176,22 @@ pub(crate) trait Monitors: HasDisplayHandle {
 }
 
 impl Monitors for ActiveEventLoop {
-    fn monitors(&self) -> Vec<MonitorHandle> { self.available_monitors().collect() }
+    fn monitors(&self) -> Vec<MonitorHandle> { or_primary(self.available_monitors().collect(), self.primary_monitor()) }
     fn primary(&self) -> Option<MonitorHandle> { self.primary_monitor() }
     #[cfg(not(target_arch = "wasm32"))]
     fn wayland(&self) -> bool { super::is_wayland(self) }
 }
 
 impl Monitors for Window {
-    fn monitors(&self) -> Vec<MonitorHandle> { self.available_monitors().collect() }
+    fn monitors(&self) -> Vec<MonitorHandle> { or_primary(self.available_monitors().collect(), self.primary_monitor()) }
     fn primary(&self) -> Option<MonitorHandle> { self.primary_monitor() }
+}
+
+/// The monitors winit lists, else the primary one alone. winit on macOS lists only *active*
+/// displays (`CGGetActiveDisplayList`), which is none while they sleep or the screen is locked,
+/// though the main display, its `NSScreen` and windows on it are still there.
+pub(crate) fn or_primary<M>(listed: Vec<M>, primary: Option<M>) -> Vec<M> {
+    if listed.is_empty() { primary.into_iter().collect() } else { listed }
 }
 
 /// Reads the displays from `source` and keeps them as the last read.

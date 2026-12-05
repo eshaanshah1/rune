@@ -160,3 +160,10 @@ fn headless_display_work_area_falls_back_to_full_bounds() {
     };
     assert_eq!(d.work_area(), ((1920, -100), (1440, 2560)));
 }
+
+#[test]
+fn with_no_monitor_listed_the_primary_stands_in() {
+    assert_eq!(or_primary(vec![1, 2], Some(1)), vec![1, 2], "a listed set is kept as it is");
+    assert_eq!(or_primary(Vec::new(), Some(7)), vec![7], "sleeping displays still have a primary");
+    assert_eq!(or_primary(Vec::<u32>::new(), None), Vec::<u32>::new());
+}
