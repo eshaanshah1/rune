@@ -137,6 +137,14 @@ pub enum TrayEvent {
     /// transitions between pending and registered (for example after `TaskbarCreated`). Never
     /// emitted on macOS, where [`Tray::host_shown`] is `Some(true)` from construction.
     HostChanged(bool),
+    /// A drag the item takes came over it (`true`), or left it or was dropped (`false`). The
+    /// item highlights meanwhile. Only with [`TraySpec::accept_file_drops`], on macOS.
+    DropHover(bool),
+    /// Files dropped on the item, in the drag's order: files as they are, and file promises
+    /// and image data (a screenshot thumbnail, a photo from Photos or a browser) written to a
+    /// temporary folder first, so they can come a moment after the drop. Only with
+    /// [`TraySpec::accept_file_drops`], on macOS.
+    DropFiles(Vec<std::path::PathBuf>),
 }
 
 #[derive(Clone, Debug)]
@@ -150,6 +158,8 @@ pub struct TraySpec {
     pub(crate) icon: TrayIcon,
     pub(crate) menu: Vec<TrayItem>,
     pub(crate) menu_on_primary_click: bool,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub(crate) file_drops: bool,
 }
 impl TraySpec {
     pub fn new(id: impl Into<String>, title: impl Into<String>, icon: TrayIcon) -> Self {
@@ -161,6 +171,7 @@ impl TraySpec {
             icon,
             menu: Vec::new(),
             menu_on_primary_click: false,
+            file_drops: false,
         }
     }
     pub fn tooltip(mut self, tooltip: impl Into<String>) -> Self { self.tooltip = tooltip.into(); self }
@@ -176,6 +187,31 @@ impl TraySpec {
     /// [`TrayEvent::Activate`].
     pub fn menu_on_primary_click(mut self, enabled: bool) -> Self {
         self.menu_on_primary_click = enabled;
+        self
+    }
+    /// Lets files be dropped on the item, as on a window's
+    /// [`El::on_drop_files`](crate::El::on_drop_files): a drag carrying files, file promises or
+    /// image data highlights it ([`TrayEvent::DropHover`]) and a drop sends
+    /// [`TrayEvent::DropFiles`]. Text is refused, and so is a drag from this app's own windows
+    /// unless it offers itself to the app ([`DragItem::within_app`](crate::DragItem::within_app)).
+    ///
+    /// Off by default. macOS only: Windows' notification area and Linux tray hosts don't take
+    /// drops, so it's ignored there.
+    ///
+    /// ```no_run
+    /// use rune::{Tray, TrayEvent, TrayIcon, TraySpec};
+    ///
+    /// let icon = TrayIcon::rgba(32, 32, vec![255; 32 * 32 * 4]).template(true);
+    /// let spec = TraySpec::new("dev.rune.shelf", "Shelf", icon).accept_file_drops(true);
+    /// let tray = Tray::new(spec, |event| {
+    ///     if let TrayEvent::DropFiles(paths) = event {
+    ///         println!("dropped {paths:?}");
+    ///     }
+    /// });
+    /// # drop(tray);
+    /// ```
+    pub fn accept_file_drops(mut self, enabled: bool) -> Self {
+        self.file_drops = enabled;
         self
     }
 }

@@ -414,6 +414,23 @@ fn kvo_observed_drop_subclass_in_both_orders() {
 }
 
 #[test]
+fn a_bare_url_or_rich_text_drops_as_text() {
+    let types: Vec<String> = registered_types().iter().map(|t| t.to_string()).collect();
+    assert!(types.iter().any(|t| t == "public.url") && types.iter().any(|t| t == "public.rtf"), "AppKit offers the window such drags");
+    let Some(pb) = board(&[
+        &[("public.url", b"https://example.com/a"), ("public.url-name", b"Example")],
+        &[("public.rtf", br"{\rtf1\ansi Hello {\b bold}}")],
+        &[("public.utf8-plain-text", b"plain wins"), ("public.url", b"https://example.com/b")],
+    ]) else { return };
+    assert!(found(&pb).is_empty(), "none of them is a file");
+    assert!(has_text_item(&pb));
+    assert_eq!(text_from_pasteboard(&pb).as_deref(), Some("https://example.com/a\nHello bold\nplain wins"));
+    let file_types: Vec<String> = file_types().iter().map(|t| t.to_string()).collect();
+    assert!(!file_types.iter().any(|t| t.contains("text") || t == "public.url" || t == "public.rtf"), "{file_types:?}");
+    assert!(file_types.iter().any(|t| t == FILE_URL));
+}
+
+#[test]
 fn plain_text_pasteboard_extracts_utf8_and_plain_text_and_tracks_over_text() {
     let Some(pb) = board(&[&[(UTF8_TEXT, b"hello mac")], &[(PLAIN_TEXT, b"second line")]]) else { return };
     assert!(has_text_item(&pb));

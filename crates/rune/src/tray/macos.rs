@@ -78,6 +78,8 @@ struct SystemStatusItem {
     item: Retained<NSStatusItem>,
     button: Retained<NSStatusBarButton>,
     removed: Cell<bool>,
+    /// The button taking drops (`TraySpec::accept_file_drops`), until the item goes.
+    drops: RefCell<Option<drops::Drops>>,
 }
 
 impl SystemStatusItem {
@@ -85,6 +87,7 @@ impl SystemStatusItem {
         mtm: MainThreadMarker,
         bar: Retained<NSStatusBar>,
         target: &ButtonTarget,
+        file_drops: bool,
     ) -> Result<Self, TrayError> {
         let item = bar.statusItemWithLength(NSVariableStatusItemLength);
         let Some(button) = item.button(mtm) else {
@@ -104,7 +107,8 @@ impl SystemStatusItem {
             button.setAction(Some(sel!(runeTrayClick:)));
         }
         let _ = button.sendActionOn(NSEventMask::LeftMouseUp | NSEventMask::RightMouseUp);
-        Ok(Self { bar, item, button, removed: Cell::new(false) })
+        let drops = file_drops.then(|| drops::install(&button, target.ivars().id, target.ivars().on_event.clone())).flatten();
+        Ok(Self { bar, item, button, removed: Cell::new(false), drops: RefCell::new(drops) })
     }
 }
 
@@ -192,6 +196,7 @@ impl StatusItemHost for SystemStatusItem {
             self.button.setTarget(None);
             self.button.setAction(None);
         }
+        self.drops.borrow_mut().take();
         self.item.setMenu(None);
         self.bar.removeStatusItem(&self.item);
     }
@@ -822,7 +827,7 @@ impl Native {
             highlighted: false,
         }));
         let target = alloc_button_target(mtm, id, model.clone(), on_event);
-        let host = Rc::new(SystemStatusItem::new(mtm, bar, &target)?);
+        let host = Rc::new(SystemStatusItem::new(mtm, bar, &target, spec.file_drops)?);
         Ok(install_native(mtm, id, model, target, host, &image))
     }
 
@@ -942,6 +947,9 @@ impl Drop for Native {
         }
     }
 }
+
+#[path = "macos_drop.rs"]
+mod drops;
 
 #[cfg(test)]
 #[path = "macos_tests.rs"]
