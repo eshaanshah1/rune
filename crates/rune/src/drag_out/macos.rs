@@ -10,7 +10,7 @@ use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_cl
     runtime::{AnyClass, AnyObject, NSObjectProtocol, ProtocolObject}};
 use objc2_app_kit::{NSApplication, NSDragOperation, NSDraggingContext, NSDraggingFormation, NSDraggingItem,
     NSDraggingSession, NSDraggingSource, NSEvent, NSEventModifierFlags, NSEventType, NSImage,
-    NSPasteboardItem, NSPasteboardTypeFileURL, NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardTypeURL,
+    NSPasteboardItem, NSPasteboardTypeFileURL, NSPasteboardWriting, NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardTypeURL,
     NSPasteboardType, NSView, NSWindow};
 use objc2_core_foundation::{CFRetained, CFString};
 use objc2_foundation::{NSArray, NSData, NSObject, NSPoint, NSRect, NSSize, NSString, NSURL};
@@ -155,10 +155,10 @@ pub(super) fn begin_in(
     // session through LIVE.
     unsafe {
         let (image, frame) = image_and_frame(&start, picture.as_ref());
-        let items = pasteboard_items(&start);
+        let items = pasteboard_writers(&start);
         if items.is_empty() { return report(done, DragOutcome::Cancelled); }
         let dragging: Vec<Retained<NSDraggingItem>> = items.iter().enumerate().map(|(i, item)| {
-            let d = NSDraggingItem::initWithPasteboardWriter(NSDraggingItem::alloc(), ProtocolObject::from_ref(&**item));
+            let d = NSDraggingItem::initWithPasteboardWriter(NSDraggingItem::alloc(), &**item);
             // Extra files trail a little behind the first, as Finder stacks them.
             let offset = (i.min(4) as f64) * 3.0;
             let f = NSRect::new(NSPoint::new(frame.origin.x + offset, frame.origin.y + offset), frame.size);
@@ -212,13 +212,18 @@ fn image_and_frame(start: &DragOutStart, picture: Option<&DragImage>) -> (Option
             Some((image, NSRect::new(NSPoint::new(fx as f64, fy as f64), NSSize::new(fw as f64, fh as f64))))
         });
         if let Some((image, frame)) = image { return (Some(image), frame); }
-        // No picture: the first file's Finder icon, else the element's outline only.
-        let icon = start.item.paths().first().map(|path| {
-            let workspace: Retained<AnyObject> = msg_send![objc2::class!(NSWorkspace), sharedWorkspace];
-            let icon: Retained<NSImage> = msg_send![&workspace, iconForFile: &*NSString::from_str(&path_text(path))];
-            icon.setSize(NSSize::new(64.0, 64.0));
-            icon
+        // No picture: the first file's Finder icon, else the first promised file's type's icon,
+        // else the element's outline only.
+        let workspace = || -> Retained<AnyObject> { msg_send![objc2::class!(NSWorkspace), sharedWorkspace] };
+        let file_icon = start.item.paths().first().map(|path| -> Retained<NSImage> {
+            msg_send![&workspace(), iconForFile: &*NSString::from_str(&path_text(path))]
         });
+        let icon = file_icon.or_else(|| start.item.promises().first().map(|promise| -> Retained<NSImage> {
+            let name = promise.file_name();
+            let ext = std::path::Path::new(&name).extension().and_then(|e| e.to_str()).unwrap_or("");
+            msg_send![&workspace(), iconForFileType: &*NSString::from_str(ext)]
+        }));
+        if let Some(icon) = &icon { icon.setSize(NSSize::new(64.0, 64.0)); }
         match icon {
             Some(icon) => (Some(icon), NSRect::new(NSPoint::new(start.press.0 as f64 - 32.0, start.press.1 as f64 - 32.0), NSSize::new(64.0, 64.0))),
             None => (None, NSRect::new(NSPoint::new(x as f64, y as f64), NSSize::new(w.max(1.0) as f64, h.max(1.0) as f64))),
@@ -276,6 +281,13 @@ fn mime_to_uti_core_services(mime: &str) -> Option<Retained<NSPasteboardType>> {
     };
     let s = uti.to_string();
     (!s.is_empty()).then(|| NSString::from_str(&s))
+}
+
+/// What the drag carries: `pasteboard_items`, then an `NSFilePromiseProvider` per promise.
+fn pasteboard_writers(start: &DragOutStart) -> Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> {
+    let items = pasteboard_items(start).into_iter().map(ProtocolObject::from_retained);
+    let promises = start.item.promises().iter().map(|p| ProtocolObject::from_retained(super::macos_promise::provider(p)));
+    items.chain(promises).collect()
 }
 
 /// One pasteboard item per file, with PNG, text, and custom MIME data riding on the first (or

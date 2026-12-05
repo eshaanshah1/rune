@@ -142,6 +142,7 @@ pub use drag_out::DragItem;
 pub use drag_out::DragOperation;
 pub use drag_out::DragOperations;
 pub use drag_out::DragOutcome;
+pub use drag_out::FilePromise;
 pub use edit::Block;
 pub use edit::BudgetScope;
 pub use edit::Caret;

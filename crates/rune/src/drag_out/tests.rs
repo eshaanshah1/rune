@@ -478,3 +478,42 @@ fn supported_overlay_reflects_desktop_platforms_and_backing_capabilities() {
             && cfg!(x11));
     assert_eq!(supported_overlay_backing(false, false, false), expected_window);
 }
+
+#[test]
+fn promises_ride_beside_files_and_count_where_offered() {
+    let promise = FilePromise::new("Clip.mov", |_| Ok(())).uti("com.apple.quicktime-movie");
+    let item = DragItem::new().file("/a.png").promise(promise.clone());
+    assert_eq!(item.paths().len(), 1);
+    assert_eq!(item.promises(), [promise.clone()]);
+    assert_eq!(item.promises()[0].type_identifier(), Some("com.apple.quicktime-movie"));
+    let only = DragItem::new().promise(promise);
+    assert_eq!(only.is_empty(), !cfg!(target_os = "macos"), "a promise is something to drag only where promises are offered");
+}
+
+#[test]
+fn promises_equal_only_their_own_clones() {
+    let a = FilePromise::new("a.txt", |_| Ok(()));
+    let b = FilePromise::new("a.txt", |_| Ok(()));
+    assert_eq!(a, a.clone());
+    assert_ne!(a, b, "another writer is another promise");
+    assert_ne!(a.clone(), a.clone().on_result(|_| {}));
+    assert_eq!(format!("{a:?}"), r#"FilePromise { name: "a.txt", uti: None, .. }"#);
+}
+
+#[test]
+fn a_promised_name_cannot_leave_the_target_folder() {
+    let name = |n: &str| FilePromise::new(n, |_| Ok(())).file_name();
+    assert_eq!(name("Report.pdf"), "Report.pdf");
+    assert_eq!(name("../../etc/passwd"), "..-..-etc-passwd");
+    assert_eq!(name("a:b\\c\0d"), "a-b-c-d");
+    assert_eq!(name("  "), "Untitled");
+    assert_eq!(name(".."), "Untitled");
+}
+
+#[test]
+fn a_promise_write_reports_errors_and_panics() {
+    let dest = std::path::Path::new("unused");
+    assert_eq!(FilePromise::new("a", |_| Ok(())).write_to(dest), Ok(()));
+    assert_eq!(FilePromise::new("a", |_| Err(std::io::Error::other("offline"))).write_to(dest), Err("offline".into()));
+    assert_eq!(FilePromise::new("b.bin", |_| panic!("boom")).write_to(dest), Err("writing b.bin panicked".into()));
+}

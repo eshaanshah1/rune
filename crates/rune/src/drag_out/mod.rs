@@ -29,11 +29,15 @@ use std::sync::Arc;
 
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+mod macos_promise;
+mod promise;
 mod snapshot;
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(not(target_arch = "wasm32"))]
 mod start;
+pub use promise::FilePromise;
 pub(crate) use snapshot::encode_png;
 #[cfg(test)]
 pub(crate) use snapshot::encode_png_stored;
@@ -105,8 +109,9 @@ pub(crate) fn past_threshold(from: (f32, f32), to: (f32, f32), threshold: f32) -
     dx * dx + dy * dy > threshold * threshold
 }
 
-/// What a drag carries to another app: any of file URLs, PNG data, plain text, and custom MIME
-/// byte entries, plus the picture shown under the pointer.
+/// What a drag carries to another app: any of file URLs, files promised and written on drop
+/// ([`FilePromise`]), PNG data, plain text, and custom MIME byte entries, plus the picture shown
+/// under the pointer.
 ///
 /// ```
 /// # use rune::drag_out::DragItem;
@@ -116,6 +121,7 @@ pub(crate) fn past_threshold(from: (f32, f32), to: (f32, f32), threshold: f32) -
 #[derive(Clone, Debug, PartialEq)]
 pub struct DragItem {
     files: Vec<PathBuf>,
+    promises: Vec<FilePromise>,
     png: Option<Vec<u8>>,
     text: Option<String>,
     custom: Vec<(String, Arc<[u8]>)>,
@@ -128,7 +134,7 @@ pub struct DragItem {
 
 impl Default for DragItem {
     fn default() -> Self {
-        Self { files: Vec::new(), png: None, text: None, custom: Vec::new(), image: None, operations: DragOperation::Copy.bit(), backing: None, within_app: false, on_image: ImageSink::default() }
+        Self { files: Vec::new(), promises: Vec::new(), png: None, text: None, custom: Vec::new(), image: None, operations: DragOperation::Copy.bit(), backing: None, within_app: false, on_image: ImageSink::default() }
     }
 }
 
@@ -162,6 +168,23 @@ impl DragItem {
     /// and System Settings' privacy lists accept an app bundle.
     pub fn file(mut self, path: impl Into<PathBuf>) -> Self {
         self.files.push(path.into());
+        self
+    }
+
+    /// Add a file that is written only when the drop target accepts it: see [`FilePromise`].
+    /// Repeat for several, alongside [`DragItem::file`]s for files already on disk; the drag
+    /// carries the files first, then the promises, in the order added. macOS only: elsewhere
+    /// promises are left out of the drag, and a drag carrying nothing else doesn't start.
+    ///
+    /// ```
+    /// # use rune::{DragItem, FilePromise};
+    /// let item = DragItem::new()
+    ///     .file("/tmp/ready.jpg")
+    ///     .promise(FilePromise::new("arriving.mov", |dest| std::fs::copy("/tmp/partial.mov", dest).map(|_| ())));
+    /// assert_eq!((item.paths().len(), item.promises().len()), (1, 1));
+    /// ```
+    pub fn promise(mut self, promise: FilePromise) -> Self {
+        self.promises.push(promise);
         self
     }
 
@@ -312,6 +335,8 @@ impl DragItem {
     }
 
     pub fn paths(&self) -> &[PathBuf] { &self.files }
+    /// The files promised with [`DragItem::promise`], in the order added.
+    pub fn promises(&self) -> &[FilePromise] { &self.promises }
     pub fn png_data(&self) -> Option<&[u8]> { self.png.as_deref() }
     pub fn plain_text(&self) -> Option<&str> { self.text.as_deref() }
 
@@ -351,8 +376,12 @@ impl DragItem {
     pub fn operations(&self) -> DragOperations { DragOperations(self.operations) }
     /// The colour the drag image is shown over, from [`DragItem::opaque`].
     pub fn backing(&self) -> Option<Color> { self.backing }
-    /// Carries nothing a target could receive.
-    pub fn is_empty(&self) -> bool { self.files.is_empty() && self.png.is_none() && self.text.is_none() && self.custom.is_empty() }
+    /// Carries nothing a target could receive. Promises count only on macOS, the one platform
+    /// that offers them.
+    pub fn is_empty(&self) -> bool {
+        self.files.is_empty() && self.png.is_none() && self.text.is_none() && self.custom.is_empty()
+            && (self.promises.is_empty() || !cfg!(target_os = "macos"))
+    }
 }
 
 /// What a drag lets the target do with the data. A drag offers [`DragOperation::Copy`] unless
