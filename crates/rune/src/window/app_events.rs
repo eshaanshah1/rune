@@ -340,6 +340,15 @@ impl Windows {
         );
     }
 
+    /// Delivers a drag anywhere on screen to every live host's `App::on_system_drag` hook.
+    pub(super) fn system_drag(&mut self, event_loop: &ActiveEventLoop, event: crate::SystemDragEvent) {
+        for host in self.hosts.iter_mut().flatten() {
+            if !host.finished() && host.has_system_drag_hook() {
+                host.system_drag_hook(event_loop, event);
+            }
+        }
+    }
+
     /// The app was reopened: every `on_reopen` hook runs, then, unless one handled it or the
     /// app is an accessory, the default brings back a window when none shows (`reopen::target`).
     pub(super) fn reopen(&mut self, event_loop: &ActiveEventLoop) {

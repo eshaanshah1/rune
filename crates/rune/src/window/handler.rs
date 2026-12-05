@@ -141,6 +141,7 @@ impl ApplicationHandler<WakeEvent> for Windows {
             }
             app_events::install_quit(&this.hosts, &this.proxy);
             this.power_watch.sync(&this.hosts, &this.proxy);
+            this.system_drag_watch.sync(&this.hosts, &this.proxy);
             crate::open_url::incoming::settle();
             // A window opened at launch took it; a GPU kept for a later one would sit idle until then.
             crate::render::discard_prewarm();
@@ -200,6 +201,11 @@ impl ApplicationHandler<WakeEvent> for Windows {
                 }
                 WakeEvent::Power(power_event) => {
                     this.power(event_loop, *power_event);
+                    this.cleanup(event_loop);
+                    return;
+                }
+                WakeEvent::SystemDrag(drag_event) => {
+                    this.system_drag(event_loop, *drag_event);
                     this.cleanup(event_loop);
                     return;
                 }
@@ -475,6 +481,7 @@ impl ApplicationHandler<WakeEvent> for Windows {
         self.session_lock.exiting();
         self.display_watch.shutdown();
         self.power_watch.shutdown();
+        self.system_drag_watch.shutdown();
         let step = app_events::exiting_hosts(
             &mut self.hosts,
             &mut self.on_display_close,

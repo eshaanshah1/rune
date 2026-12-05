@@ -193,6 +193,10 @@ impl AnyHost for Host {
     fn power_hook(&mut self, event_loop: &ActiveEventLoop, event: crate::PowerEvent) {
         self.in_turn(|h| h.power_hook_in_turn(event_loop, event))
     }
+    fn has_system_drag_hook(&self) -> bool { !self.life.finished() && self.app.has_system_drag() }
+    fn system_drag_hook(&mut self, event_loop: &ActiveEventLoop, event: crate::SystemDragEvent) {
+        self.in_turn(|h| h.system_drag_hook_in_turn(event_loop, event))
+    }
     fn apply_pending(&mut self, event_loop: &ActiveEventLoop) { self.in_turn(|h| h.apply_pending_in_turn(event_loop)) }
     fn reopen(&mut self, event_loop: &ActiveEventLoop) { self.in_turn(|h| h.reopen_in_turn(event_loop)) }
     fn apply_app_color_scheme(&mut self) { self.apply_window_color_scheme(); }
@@ -449,6 +453,14 @@ impl Host {
         if !self.started || self.life.finished() || self.poll_gpu_loss() { return; }
         // As an update, so state changes, Tx wakes/requests, and redraws run in the same turn.
         if !self.app.queue_on_power(event) { return; }
+        self.drain(event_loop, false);
+        self.publish();
+    }
+
+    fn system_drag_hook_in_turn(&mut self, event_loop: &ActiveEventLoop, event: crate::SystemDragEvent) {
+        if !self.started || self.life.finished() || self.poll_gpu_loss() { return; }
+        // As an update, like `on_power`: a window it shows or moves does so in the same turn.
+        if !self.app.queue_on_system_drag(event) { return; }
         self.drain(event_loop, false);
         self.publish();
     }

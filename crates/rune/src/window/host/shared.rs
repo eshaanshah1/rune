@@ -198,6 +198,7 @@ impl Host {
             on_quit: None,
             on_reopen: None,
             on_power: None,
+            on_system_drag: None,
             on_open_args: None,
             on_spotlight_open: None,
             on_geometry: None,

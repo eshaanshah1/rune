@@ -24,6 +24,7 @@ mod quit;
 mod session_lock;
 mod shortcuts;
 mod states;
+mod system_drag;
 mod system_material;
 #[cfg(all(test, target_os = "macos"))]
 mod testing;
@@ -639,6 +640,8 @@ pub use spotlight::spotlight_delete_domain;
 pub use spotlight::spotlight_index;
 pub use spotlight::spotlight_replace_domain;
 pub use spotlight::spotlight_replace_domain_then;
+pub use system_drag::SystemDragEvent;
+pub use system_drag::SystemDragPoint;
 pub use system_material::MAX_NATIVE_MATERIALS;
 pub use system_material::MaterialDraw;
 pub use system_material::MaterialFrame;

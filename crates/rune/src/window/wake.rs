@@ -85,6 +85,11 @@ pub(crate) enum WakeEvent {
     #[cfg(not(target_arch = "wasm32"))]
     #[cfg_attr(not(any(target_os = "macos", target_os = "windows", all(target_os = "linux", feature = "dbus"))), allow(dead_code))]
     Power(crate::PowerEvent),
+    /// A drag anywhere on screen (`crate::system_drag`); delivered to every live host's
+    /// `App::on_system_drag`.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    SystemDrag(crate::SystemDragEvent),
     /// Windows: system effects policy changed (Transparency effects, Energy/Battery Saver,
     /// `CompositionCapabilities`, High Contrast, or Remote Desktop); every host reconciles
     /// `El::system_material` native vs fallback state.
@@ -207,6 +212,10 @@ pub(crate) trait AnyHost {
     fn has_power_hook(&self) -> bool { false }
     /// Runs `App::on_power` as an update.
     fn power_hook(&mut self, _event_loop: &ActiveEventLoop, _event: crate::PowerEvent) {}
+    /// Whether this live host has `App::on_system_drag` registered (overlays return false).
+    fn has_system_drag_hook(&self) -> bool { false }
+    /// Runs `App::on_system_drag` as an update.
+    fn system_drag_hook(&mut self, _event_loop: &ActiveEventLoop, _event: crate::SystemDragEvent) {}
     /// Applies what was asked of it through its handle since the last wake, now rather than
     /// when that wake arrives.
     fn apply_pending(&mut self, _event_loop: &ActiveEventLoop) {}

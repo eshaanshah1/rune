@@ -33,6 +33,8 @@ pub(crate) trait WindowApp {
     fn queue_on_reopen(&mut self, has_visible_windows: bool) -> Option<Arc<AtomicBool>>;
     fn has_power(&self) -> bool;
     fn queue_on_power(&mut self, event: crate::PowerEvent) -> bool;
+    fn has_system_drag(&self) -> bool;
+    fn queue_on_system_drag(&mut self, event: crate::SystemDragEvent) -> bool;
     /// Whether the app set `App::on_window_geometry`.
     fn watches_geometry(&self) -> bool;
     /// Runs `App::on_window_geometry` now.
@@ -156,6 +158,7 @@ pub(in crate::window) fn test_app_with_requests<S: 'static>(
         on_quit,
         on_reopen: None,
         on_power: None,
+        on_system_drag: None,
         on_open_args: None,
         on_spotlight_open: None,
         on_geometry: None,
@@ -184,6 +187,7 @@ pub(crate) struct TypedWindowApp<S: 'static> {
     pub(super) on_quit: Option<fn(&mut S, &mut Tx)>,
     pub(super) on_reopen: Option<fn(&mut S, bool, &mut Tx) -> bool>,
     pub(super) on_power: Option<crate::power::OnPower<S>>,
+    pub(super) on_system_drag: Option<crate::system_drag::OnSystemDrag<S>>,
     pub(super) on_open_args: Option<crate::open_url::incoming::OnOpenArgs<S>>,
     pub(super) on_spotlight_open: Option<crate::spotlight::OnSpotlightOpen<S>>,
     pub(super) on_geometry: Option<crate::window::geometry::OnWindowGeometry<S>>,
@@ -214,6 +218,7 @@ impl<S: 'static> TypedWindowApp<S> {
             on_quit: None,
             on_reopen: None,
             on_power: None,
+            on_system_drag: None,
             on_open_args: None,
             on_spotlight_open: None,
             on_geometry: None,
@@ -269,6 +274,7 @@ impl<S: 'static> TypedWindowApp<S> {
             on_quit: None,
             on_reopen: None,
             on_power: None,
+            on_system_drag: None,
             on_open_args: None,
             on_spotlight_open: None,
             on_geometry: None,
@@ -287,6 +293,7 @@ impl<S: 'static> TypedWindowApp<S> {
         let (on_close_request, on_quit_request, on_close, on_rest, on_reopen, on_power, on_quit) = (
             app.on_close_request, app.on_quit_request, app.on_close, app.on_rest, app.on_reopen, app.on_power, app.on_quit,
         );
+        let on_system_drag = app.on_system_drag;
         let on_open_args = app.on_open_args.take();
         let on_spotlight_open = app.on_spotlight_open.take();
         let on_geometry = app.on_window_geometry;
@@ -307,7 +314,7 @@ impl<S: 'static> TypedWindowApp<S> {
         };
         let turn_scope = rt.take_turn_scope();
         Self {
-            rt, shared, shared_waker: waker, shared_defaults: Some(shared_defaults), comp, on_frame_drawn: None, on_close_request, on_quit_request, on_close, on_rest, on_quit, on_reopen, on_power, on_open_args, on_spotlight_open, on_geometry, on_placement, turn_scope, turn_scope_key: None,
+            rt, shared, shared_waker: waker, shared_defaults: Some(shared_defaults), comp, on_frame_drawn: None, on_close_request, on_quit_request, on_close, on_rest, on_quit, on_reopen, on_power, on_system_drag, on_open_args, on_spotlight_open, on_geometry, on_placement, turn_scope, turn_scope_key: None,
             keep_layout, kept_layout: layout_seed,
             #[cfg(all(debug_assertions, not(target_os = "android")))]
             dev_state,
@@ -473,6 +480,19 @@ impl<S: 'static> WindowApp for TypedWindowApp<S> {
             f(s, event, tx);
             true
         }));
+        true
+    }
+
+    fn has_system_drag(&self) -> bool {
+        self.on_system_drag.is_some()
+    }
+
+    fn queue_on_system_drag(&mut self, event: crate::SystemDragEvent) -> bool {
+        let Some(f) = self.on_system_drag else { return false };
+        #[cfg(feature = "hot")]
+        self.shared.queue_update(Box::new(move |s, tx| crate::hot::patched_or_original!("on_system_drag", f, s, event, tx)));
+        #[cfg(not(feature = "hot"))]
+        self.shared.queue_update(Box::new(move |s, tx| f(s, event, tx)));
         true
     }
 

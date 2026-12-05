@@ -396,6 +396,53 @@ impl<S: 'static> App<S> {
         self
     }
 
+    /// Hears drags anywhere on screen ([`SystemDragEvent`](crate::SystemDragEvent)): files
+    /// dragged out of Finder, an image out of a browser, this app's own drags, whether or not the
+    /// pointer is over one of its windows, and in a windowless app
+    /// (`App::new(spec).windowless().accessory()`) too. For a shelf or drop zone that shows up
+    /// when a drag nears a screen edge ([`SystemDragPoint::edge`](crate::SystemDragPoint::edge))
+    /// and goes when it ends. Return whether state the view reads changed: a hook that only
+    /// tracks the pointer returns false so moves don't redraw.
+    ///
+    /// Runs on the UI thread as an update on every live window with the hook, in order:
+    /// [`Started`](crate::SystemDragEvent::Started), [`Moved`](crate::SystemDragEvent::Moved)
+    /// each time the pointer moves (sampled at most 40 times a second), then
+    /// [`Ended`](crate::SystemDragEvent::Ended) when the button comes up.
+    ///
+    /// - **macOS:** global and local `NSEvent` monitors for the left button (no Accessibility or
+    ///   Input Monitoring permission), a 40 Hz timer while it is held, and the drag pasteboard's
+    ///   `changeCount`, so a plain mouse drag (selecting text, moving a window) reports nothing.
+    ///   The monitors are installed while a live window has the hook.
+    /// - **Other platforms:** never called.
+    ///
+    /// ```no_run
+    /// use rune::{App, AppSpec, ScreenEdge, SystemDragEvent, el};
+    ///
+    /// #[derive(Default)]
+    /// struct Shelf { dragging: bool, edge: Option<ScreenEdge> }
+    ///
+    /// let spec = AppSpec::new("Shelf", (120.0, 120.0), Shelf::default, |_, _| el());
+    /// App::new(spec)
+    ///     .windowless()
+    ///     .accessory()
+    ///     .on_system_drag(|s, event, _| match event {
+    ///         SystemDragEvent::Started { from_app } => { s.dragging = !from_app; false }
+    ///         SystemDragEvent::Moved(point) if s.dragging => {
+    ///             let edge = point.edge(3.0);
+    ///             let changed = edge.is_some() && edge != s.edge;
+    ///             if changed { s.edge = edge; }
+    ///             changed
+    ///         }
+    ///         SystemDragEvent::Ended => { s.dragging = false; true }
+    ///         _ => false,
+    ///     })
+    ///     .run();
+    /// ```
+    pub fn on_system_drag(mut self, f: fn(&mut S, crate::SystemDragEvent, &mut Tx) -> bool) -> Self {
+        self.on_system_drag = Some(f);
+        self
+    }
+
     /// macOS: runs on the main thread with each link the system opens with this app
     /// (`myapp://...`, from `open`, a browser or another app), including the one that launched
     /// it, which runs before the window's first frame. Each runs in arrival order as an

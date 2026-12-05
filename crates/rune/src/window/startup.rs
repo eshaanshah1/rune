@@ -127,6 +127,8 @@ pub(super) struct Windows {
     pub(super) display_watch: displays::DisplayWatch,
     /// Platform system sleep/wake and screen-lock watcher for `App::on_power`.
     pub(super) power_watch: crate::power::PowerWatch,
+    /// Platform watcher for drags anywhere on screen, for `App::on_system_drag`.
+    pub(super) system_drag_watch: crate::system_drag::SystemDragWatch,
     /// Wayland `ext_session_lock_v1` lifecycle controller (reports `Unsupported` off Wayland).
     pub(super) session_lock: session_lock::SessionLockController,
     /// Front-to-back host focus/open order for cross-window in-app drag z-order fallback.
@@ -204,6 +206,7 @@ impl Windows {
             }
             app_events::sync_quit_request_hooks(&self.hosts);
             self.power_watch.sync(&self.hosts, &self.proxy);
+            self.system_drag_watch.sync(&self.hosts, &self.proxy);
         }
     }
 
@@ -287,6 +290,7 @@ impl Windows {
             }
             self.display_watch.shutdown();
             self.power_watch.shutdown();
+            self.system_drag_watch.shutdown();
         }
         let closed_overlays: Vec<usize> = if !(no_main && fast_exit) {
             self.hosts
@@ -319,6 +323,7 @@ impl Windows {
         }
         if !exiting && !should_exit {
             self.power_watch.sync(&self.hosts, &self.proxy);
+            self.system_drag_watch.sync(&self.hosts, &self.proxy);
         }
         if should_exit && !(ok && crate::quit::programmatic_quit()) {
             event_loop.exit();
