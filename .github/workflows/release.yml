@@ -1,0 +1,41 @@
+# Builds the `rune` CLI on macOS and publishes it as a GitHub release. Run it from the Actions tab.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, e.g. 0.0.1 (blank: rune-cli's version in its Cargo.toml)"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    env:
+      VERSION_INPUT: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Version
+        id: v
+        run: |
+          v="${VERSION_INPUT:-$(sed -n 's/^version = "\(.*\)"/\1/p' crates/rune-cli/Cargo.toml | head -1)}"
+          echo "version=${v#v}" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: cargo build --release -p rune-cli
+      - name: Package
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          codesign --force --sign - target/release/rune
+          tar -C target/release -czf "rune-$VERSION-macos-arm64.tar.gz" rune
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          gh release create "v$VERSION" rune-*.tar.gz --title "rune $VERSION" --target "$GITHUB_SHA" --generate-notes \
+            --notes "The rune CLI for Apple silicon Macs."
